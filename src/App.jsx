@@ -1,5 +1,18 @@
 import { useState, useEffect } from "react";
-import { Container, Grid, Paper, Button, FormControl, InputLabel, Select, MenuItem, TextField } from "@mui/material";
+import {
+  Container,
+  Grid,
+  Paper,
+  Button,
+  FormControl,
+  InputLabel,
+  Select,
+  MenuItem,
+  TextField,
+  Typography,
+  Box,
+  Alert
+} from "@mui/material";
 import QuotationTable from "./QuotationTable";
 import initialData from './data.json';
 
@@ -11,20 +24,41 @@ const products = [
 ];
 
 function App() {
-  const [dataItems, setDataItems] = useState(initialData);
+  const [dataItems, setDataItems] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(products[0].code);
   const [ppu, setPpu] = useState(products[0].price);
   const [quantity, setQuantity] = useState(1);
   const [discount, setDiscount] = useState(0);
+  const [error, setError] = useState('');
+
+  // Load initial data from JSON
+  useEffect(() => {
+    setDataItems(initialData);
+  }, []);
 
   const handleProductChange = (event) => {
     const code = event.target.value;
     setSelectedProduct(code);
     const product = products.find((p) => p.code === code);
     setPpu(product.price);
+    setError('');
   };
 
   const addItem = () => {
+    // Validation
+    if (quantity <= 0) {
+      setError('Quantity must be greater than 0');
+      return;
+    }
+    if (discount < 0) {
+      setError('Discount cannot be negative');
+      return;
+    }
+    if (discount > (ppu * quantity)) {
+      setError('Discount cannot exceed total amount');
+      return;
+    }
+
     const product = products.find((p) => p.code === selectedProduct);
     const newItem = {
       item: product.name,
@@ -34,17 +68,22 @@ function App() {
     };
 
     setDataItems((prevItems) => {
+      // Check for redundant items (same name AND same price)
       const existingIndex = prevItems.findIndex(
         (item) => item.item === newItem.item && item.ppu === newItem.ppu
       );
+      
       if (existingIndex !== -1) {
-        // Merge: add qty and discount
+        // Merge redundant items: combine quantity and discount
         const updatedItems = [...prevItems];
-        updatedItems[existingIndex].qty += newItem.qty;
-        updatedItems[existingIndex].discount += newItem.discount;
+        updatedItems[existingIndex] = {
+          ...updatedItems[existingIndex],
+          qty: updatedItems[existingIndex].qty + newItem.qty,
+          discount: updatedItems[existingIndex].discount + newItem.discount,
+        };
         return updatedItems;
       } else {
-        // Add new
+        // Add as new item
         return [...prevItems, newItem];
       }
     });
@@ -52,6 +91,7 @@ function App() {
     // Reset form
     setQuantity(1);
     setDiscount(0);
+    setError('');
   };
 
   const deleteByIndex = (index) => {
@@ -62,61 +102,135 @@ function App() {
     setDataItems([]);
   };
 
+  const calculateTotalAmount = () => {
+    return dataItems.reduce((total, item) => {
+      return total + (item.qty * item.ppu - item.discount);
+    }, 0);
+  };
+
+  const calculateTotalDiscount = () => {
+    return dataItems.reduce((total, item) => total + item.discount, 0);
+  };
+
   return (
-    <Container>
-      <Grid container spacing={2}>
+    <Container maxWidth="lg" sx={{ mt: 4, mb: 4 }}>
+      <Typography variant="h4" component="h1" gutterBottom>
+        Quotation Application
+      </Typography>
+      
+      {error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <Grid container spacing={3}>
         <Grid item xs={12} md={4}>
-          <Paper sx={{ p: 2, backgroundColor: "#e4e4e4" }}>
+          <Paper sx={{ p: 3, backgroundColor: '#f5f5f5' }}>
+            <Typography variant="h6" gutterBottom>
+              Add Item
+            </Typography>
+            
             <Grid container spacing={2}>
               <Grid item xs={12}>
                 <FormControl fullWidth>
                   <InputLabel>Item</InputLabel>
-                  <Select value={selectedProduct} label="Item" onChange={handleProductChange}>
+                  <Select 
+                    value={selectedProduct} 
+                    label="Item" 
+                    onChange={handleProductChange}
+                  >
                     {products.map((p) => (
                       <MenuItem key={p.code} value={p.code}>
-                        {p.name}
+                        {p.name} (${p.price})
                       </MenuItem>
                     ))}
                   </Select>
                 </FormControl>
               </Grid>
+              
               <Grid item xs={12}>
                 <TextField
                   label="Price Per Unit"
                   type="number"
                   fullWidth
                   value={ppu}
-                  onChange={(e) => setPpu(Number(e.target.value))}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    if (value >= 0) setPpu(value);
+                  }}
+                  InputProps={{ inputProps: { min: 0 } }}
                 />
               </Grid>
+              
               <Grid item xs={12}>
                 <TextField
                   label="Quantity"
                   type="number"
                   fullWidth
                   value={quantity}
-                  onChange={(e) => setQuantity(Number(e.target.value))}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    if (value > 0) setQuantity(value);
+                  }}
+                  InputProps={{ inputProps: { min: 1 } }}
                 />
               </Grid>
+              
               <Grid item xs={12}>
                 <TextField
-                  label="Discount"
+                  label="Discount (per lot)"
                   type="number"
                   fullWidth
                   value={discount}
-                  onChange={(e) => setDiscount(Number(e.target.value))}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    if (value >= 0) setDiscount(value);
+                  }}
+                  helperText="Discount applies to the whole lot"
+                  InputProps={{ inputProps: { min: 0 } }}
                 />
               </Grid>
+              
               <Grid item xs={12}>
-                <Button variant="contained" fullWidth onClick={addItem}>
-                  Add
-                </Button>
+                <Box sx={{ display: 'flex', gap: 2 }}>
+                  <Button 
+                    variant="contained" 
+                    fullWidth 
+                    onClick={addItem}
+                    size="large"
+                  >
+                    Add Item
+                  </Button>
+                  <Button 
+                    variant="outlined" 
+                    fullWidth 
+                    onClick={clearItems}
+                    size="large"
+                  >
+                    Clear All
+                  </Button>
+                </Box>
+              </Grid>
+              
+              <Grid item xs={12}>
+                <Paper sx={{ p: 2, mt: 2, bgcolor: 'primary.light', color: 'primary.contrastText' }}>
+                  <Typography variant="body2">
+                    Preview: {quantity} × {ppu} - {discount} = {(quantity * ppu - discount).toFixed(2)} Baht
+                  </Typography>
+                </Paper>
               </Grid>
             </Grid>
           </Paper>
         </Grid>
+        
         <Grid item xs={12} md={8}>
-          <QuotationTable data={dataItems} deleteByIndex={deleteByIndex} clearItems={clearItems} />
+          <QuotationTable 
+            data={dataItems} 
+            deleteByIndex={deleteByIndex}
+            totalAmount={calculateTotalAmount()}
+            totalDiscount={calculateTotalDiscount()}
+          />
         </Grid>
       </Grid>
     </Container>
